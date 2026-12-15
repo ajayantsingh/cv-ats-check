@@ -93,7 +93,7 @@ ul.list li.ok{border-color:var(--good)} ul.list li.info{border-color:var(--accen
 <div class="wrap">
   <h1>CV check</h1>
   <p class="lede">Paste or upload your CV and the job description. Get a keyword score, knock-out risks and format problems before you send.</p>
-  <div class="privacy"><b>Private.</b> Everything runs in your browser. Your CV is not uploaded or stored.</div>
+  <div class="privacy"><b>Private.</b> Everything runs in your browser. Your CV is not uploaded or stored. We only count anonymous visits and how many checks are run: no cookies, nothing you paste is sent.</div>
 
   <div class="panes">
     <section class="pane">
@@ -435,6 +435,7 @@ async function readFile(f){
 }
 $("cvFile").addEventListener("change", e => { if (e.target.files[0]) readFile(e.target.files[0]); });
 $("runBtn").addEventListener("click", go);
+$("runBtn").addEventListener("click", function(){ try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({path:"check-run", title:"Check run", event:true}); } catch (e) {} });
 $("clearBtn").addEventListener("click", () => { $("cv").value = ""; $("jd").value = ""; docxBuf = null; $("cvSample").hidden = true; $("jdSample").hidden = true; $("result").replaceChildren(); $("status").textContent = ""; });
 $("cv").addEventListener("input", () => { $("cvSample").hidden = true; docxBuf = docxBuf; });
 $("jd").addEventListener("input", () => { $("jdSample").hidden = true; });
@@ -475,5 +476,6 @@ Requirements
 `;
 go();
 </script>
+<script data-goatcounter="https://ajayant-cvcheck.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

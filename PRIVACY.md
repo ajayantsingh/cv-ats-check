@@ -8,7 +8,8 @@ CV check runs entirely in your browser.
 - To read .docx and .pdf files the page loads three open-source libraries (mammoth, JSZip, pdf.js) from
   cdnjs.cloudflare.com, and fonts from Google Fonts. Those hosts can see that your browser requested the files,
   as with any website. They never receive your CV.
-- If the site owner turns on a cookieless visitor counter (see README), it records page visits only, such as
-  country, device type and referrer. It never receives your CV, the job description or your results.
+- The hosted copy uses GoatCounter, a cookieless counter, to count anonymous page visits and how many times the
+  "Check my CV" button is clicked. It records no CV text, job description or results. The owner has switched off
+  optional details such as referrer, browser, screen size, country and language in the GoatCounter settings.
 
 If you fork this project and add data collection, update this file and the line on the page that says nothing is uploaded.

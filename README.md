@@ -37,12 +37,12 @@ Use `--years` to override it.
    pick the `main` branch and the `/ (root)` folder, and save.
 3. After a minute the tool is live at `https://YOUR-USERNAME.github.io/REPO-NAME/`.
 
-## Optional: count visitors without tracking anyone
+## Usage counting
 
-The page collects nothing. If you want to know how many people use your copy, add a cookieless counter such as
-GoatCounter, Plausible or Cloudflare Web Analytics by pasting its one-line script just before `</body>` in `index.html`.
-Counters like these see visits, not CVs, and count visitors approximately. If you add one, update the "Private" line
-on the page and `PRIVACY.md` to say that visits are counted. Do not log what people paste.
+The hosted copy counts anonymous page visits and how many times "Check my CV" is clicked, using
+[GoatCounter](https://www.goatcounter.com) (no cookies, no personal data). It never receives your CV, the job
+description or your results. If you fork this project and want your own counts, replace the script just before
+`</body>` in `index.html` with your own, or remove it. Do not log what people paste.
 
 ## Install (command line)
 
