@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CV check: free CV vs job description checker</title>
+<meta name="description" content="Free, private CV checker. Paste or upload your CV and a job description to see your keyword match, knock-out risks and format problems before you apply. Runs in your browser; nothing is uploaded.">
+<meta property="og:title" content="CV check: free CV vs job description checker">
+<meta property="og:description" content="See how your CV matches a job description before you send it. Free, private, open source.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: two input panes side by side (stacked on phones), one result column below.
+   Palette: slate neutrals with an ink-blue accent; semantic colors only for verdicts. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface2:#eaeef4; --line:#d5dbe5; --fg:#18202e; --muted:#5a6578;
+  --accent:#1a3a6b; --accent-fg:#ffffff; --accent-soft:#dfe8f6;
+  --good:#17714a; --good-bg:#dff3e8; --warn:#8a5a00; --warn-bg:#fbefd3; --bad:#a3262b; --bad-bg:#f9e0e1;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141c; --surface:#171e29; --surface2:#1f2836; --line:#2c3748; --fg:#e6ebf3; --muted:#9aa6ba;
+  --accent:#8db0ee; --accent-fg:#0f141c; --accent-soft:#1f3150;
+  --good:#6fd3a0; --good-bg:#14301f; --warn:#ecc063; --warn-bg:#35280a; --bad:#f19a9d; --bad-bg:#3a1719; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141c; --surface:#171e29; --surface2:#1f2836; --line:#2c3748; --fg:#e6ebf3; --muted:#9aa6ba;
+  --accent:#8db0ee; --accent-fg:#0f141c; --accent-soft:#1f3150;
+  --good:#6fd3a0; --good-bg:#14301f; --warn:#ecc063; --warn-bg:#35280a; --bad:#f19a9d; --bad-bg:#3a1719; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.55;margin:0;
+  padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-family:var(--font-head);font-size:clamp(26px,4vw,36px);line-height:1.15;margin:0 0 6px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-family:var(--font-head);font-size:17px;margin:0 0 10px;letter-spacing:0}
+.lede{color:var(--muted);margin:0 0 6px;max-width:62ch}
+.privacy{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:2px 0 22px}
+.privacy b{color:var(--good);font-weight:600}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.panes{grid-template-columns:1fr}}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.pane header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.pane header h2{margin:0}
+textarea{width:100%;height:260px;resize:vertical;font:13px/1.5 var(--font-mono);color:var(--fg);background:var(--surface2);
+  border:1px solid var(--line);border-radius:6px;padding:10px}
+textarea:focus,input:focus,button:focus-visible,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.filebtn,button{font:500 13px var(--font-body);border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);
+  padding:7px 12px;cursor:pointer}
+.filebtn:hover,button:hover{border-color:var(--accent)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+@media (max-width:760px){.opts{grid-template-columns:1fr}}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.opts input{font:14px var(--font-body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.run{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:26px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600;padding:10px 20px;font-size:14px}
+#status{font-size:13px;color:var(--muted)}
+#result{display:grid;gap:16px;justify-items:stretch}
+#result > button{justify-self:start}
+.verdict{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+@media (max-width:520px){.verdict{grid-template-columns:1fr}}
+.score{font-family:var(--font-head);font-weight:700;font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.score small{font-size:18px;color:var(--muted);font-weight:500}
+.pill{display:inline-block;font-weight:600;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px}
+.pill.good{background:var(--good-bg);color:var(--good)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.verdict p{margin:8px 0 0;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.metric{background:var(--surface2);border-radius:8px;padding:10px 12px}
+.metric .v{font-family:var(--font-head);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.metric .k{font-size:12px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+ul.list{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+ul.list li{padding:8px 10px;border-radius:6px;font-size:14px;border-left:3px solid var(--line);background:var(--surface2)}
+ul.list li.bad{border-color:var(--bad);background:var(--bad-bg)} ul.list li.warn{border-color:var(--warn);background:var(--warn-bg)}
+ul.list li.ok{border-color:var(--good)} ul.list li.info{border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:12.5px var(--font-mono);padding:3px 8px;border-radius:5px;background:var(--surface2);border:1px solid var(--line)}
+.chip.miss{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+.chip.hit{background:var(--good-bg);border-color:transparent;color:var(--good)}
+.hint{font-size:13px;color:var(--muted);margin:0 0 10px}
+.foot{font-size:13px;color:var(--muted);margin-top:22px;max-width:70ch}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sample{font-size:12px;background:var(--accent-soft);color:var(--accent);padding:2px 8px;border-radius:999px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CV check</h1>
+  <p class="lede">Paste or upload your CV and the job description. Get a keyword score, knock-out risks and format problems before you send.</p>
+  <div class="privacy"><b>Private.</b> Everything runs in your browser. Your CV is not uploaded or stored.</div>
+
+  <div class="panes">
+    <section class="pane">
+      <header><h2>Your CV</h2>
+        <div class="row"><span class="sample" id="cvSample">Example</span>
+          <label class="filebtn" for="cvFile">Upload .docx, .pdf or .txt</label>
+          <input type="file" id="cvFile" accept=".docx,.pdf,.txt,.md"></div></header>
+      <textarea id="cv" spellcheck="false" aria-label="CV text"></textarea>
+    </section>
+    <section class="pane">
+      <header><h2>Job description</h2>
+        <div class="row"><span class="sample" id="jdSample">Example</span>
+          <button type="button" id="clearBtn">Clear both</button></div></header>
+      <textarea id="jd" spellcheck="false" aria-label="Job description text"></textarea>
+    </section>
+  </div>
+
+  <div class="opts">
+    <label for="loc">Job location (optional)<input id="loc" placeholder="e.g. Gurgaon"></label>
+    <label for="company">Company words to ignore (optional)<input id="company" placeholder="e.g. Acme, Acme Corp"></label>
+    <label for="years">Your total experience in years (optional)<input id="years" inputmode="decimal" placeholder="worked out from your CV dates"></label>
+  </div>
+  <div class="run"><button class="primary" id="runBtn" type="button">Check my CV</button><span id="status"></span></div>
+
+  <div id="result" aria-live="polite"></div>
+  <p class="foot">This is a proxy. Real applicant tracking systems differ by employer and don't publish their rules, so a high score is not a promise of a shortlist. Add a missing keyword only if it is true for you.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+"use strict";
+/* ------------------------------------------------------------------ engine (port of ats_check.py) */
+const STOP = new Set(`a an the and or of to in for on with by at as is are be will can this that these those from into our your you we
+their they it its such other more also any all per etc including include includes within across over under via using use used
+role roles job position candidate candidates ability strong good excellent experience experienced years year work working
+team teams company organisation organization responsible responsibilities responsibility key required requirements preferred
+should must have has had who which what when where how new join looking seeking apply opportunity description summary about
+help ensure ensuring maintain maintaining coordinate coordinating schedule scheduling organize organise organizing partner partnering
+internal external employee employees resource resources base information sessions session maintain conduct establish track tracking
+generate generating assign assigning upload uploading troubleshoot update updated ensure ensures capture collaborate collaboration
+central periodic clear concise smooth smoothly proactive attitude structured mindset improve improving improvement quickly
+monthly daily weekly annual annually name model ensuring teams agenda entity entities
+drive driving lead leading manage managing support supporting provide providing develop developing
+build building across business related relevant knowledge skills skill understanding level levels head senior`.split(/\s+/));
+const GENERIC = new Set("excellence agenda world group service services entity entities limited level acumen commercial expert stakeholder mindset focus ownership bias".split(" "));
+const SYN = {
+ "learning and development":["l and d","ld","learning development","training and development","talent development","capability building","capability development"],
+ "organisation development":["organization development","organisational development","organizational development","od","org development"],
+ "leadership development":["leadership programs","leadership programmes","leadership readiness","manager development","leadership capability"],
+ "training needs analysis":["tna","training needs","skill gap","skills gap","capability mapping","talent capability mapping"],
+ "succession planning":["succession","talent mapping"],
+ "learning management system":["lms","learning platform","learning platforms","digital learning platforms"],
+ "train the trainer":["ttt","trainer team","facilitator"],
+ "e-learning":["elearning","digital learning","e learning","online learning","articulate","storyline"],
+ "return on investment":["roi","impact analytics","learning impact","program effectiveness","kirkpatrick"],
+ "change management":["change enablement","change"],
+ "stakeholder management":["stakeholder collaboration","stakeholder engagement","stakeholders"],
+ "ai":["artificial intelligence","ai enabled","ai driven","genai","generative ai","ai tools"],
+ "onboarding":["induction","new hire training","new-hire"],
+ "sales training":["sales enablement","sales capability","sales l and d"],
+ "behavioural training":["behavioral training","soft skills","behavioural and soft skills"],
+ "competency framework":["competency model","competency mapping","competencies"],
+ "talent management":["talent development","talent mapping","talent"],
+ "vendor management":["vendor and budget management","vendors","partner network"],
+ "budget":["budgeting","budget management","budget ownership"]
+};
+const SYN_LOOKUP = {};
+for (const [k, vs] of Object.entries(SYN)) {
+  const grp = new Set([k, ...vs]);
+  for (const g of grp) { SYN_LOOKUP[g] = SYN_LOOKUP[g] || new Set(); grp.forEach(x => SYN_LOOKUP[g].add(x)); }
+}
+const TOOLS = ["sharepoint","confluence","notion","google drive","excel","google sheets","power bi","tableau","sql","python","sap","successfactors","workday","cornerstone","degreed","docebo","moodle","coursera","udemy","linkedin learning","articulate","storyline","captivate","camtasia","canva","jira","slack","teams","zoom","salesforce","servicenow","zendesk","oracle","kronos","darwinbox","naukri"];
+const MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const INDUSTRY_WORDS = {"manufacturing":"Manufacturing","bfsi":"BFSI","banking":"Banking","insurance":"Insurance","pharma":"Pharma","healthcare":"Healthcare","hospital":"Hospital","retail":"Retail","fmcg":"FMCG","telecom":"Telecom","it services":"IT services","shared service":"Shared services","gcc":"GCC","saas":"SaaS","consulting":"Consulting","logistics":"Logistics","automotive":"Automotive","bpo":"BPO","edtech":"EdTech","e-commerce":"E-commerce","ecommerce":"E-commerce"};
+const INDUSTRY_SYN = {"Manufacturing":["manufactur","plant","factory","production"],"BFSI":["bfsi","bank","insurance","lending","nbfc","financial services","credit"],"Banking":["bank"],"Insurance":["insurance"],"Pharma":["pharma","life science"],"Healthcare":["healthcare","hospital","clinical"],"Hospital":["hospital"],"Retail":["retail","store"],"FMCG":["fmcg","consumer goods"],"Telecom":["telecom","telco","mobile network"],"IT services":["it services","software services","technology services","it consulting"],"Shared services":["shared service","gbs","gcc","captive"],"GCC":["gcc","global capability"],"SaaS":["saas","software as a service","hr-tech","hrtech"],"Consulting":["consulting","consultancy","advisory"],"Logistics":["logistic","supply chain","courier","freight"],"Automotive":["automotive","auto-tech","automobile","vehicle","cars"],"BPO":["bpo","bpm","contact centre","contact center","call centre","call center","customer service"],"EdTech":["edtech","education","ed-tech"],"E-commerce":["e-commerce","ecommerce","marketplace","online retail"]};
+const SCOPE_FLAGS = [
+ [/p\s*&\s*l|profit and loss|revenue target|commercial accountab|business development/, "P&L / commercial accountability"],
+ [/\bcmmi\b|six sigma|\blean\b|iso\s*9001/, "Process-excellence frameworks (CMMI / Six Sigma / ISO)"],
+ [/\bmba\b/, "MBA mentioned"],
+ [/corporate communication/, "Corporate communications scope"],
+ [/\bcoe\b|centre of excellence|center of excellence/, "CoE ownership"],
+ [/\bboard\b|chairman|c-suite|\bcxo\b|\bceo\b/, "Board / CXO-level exposure"],
+ [/\bglobal\b|multi-country|apac|emea|\bus\b team/, "Global / multi-region scope"],
+ [/\bcoding\b|\bpython\b|machine learning|build ai|\bllm\b|prompt engineering|data scien/, "Hands-on AI / technical building"],
+ [/direct reports?|team of \d+|\d+\s*\+?\s*(?:direct )?reports/, "Team-size requirement"],
+ [/\bsap\b|successfactors|workday|cornerstone|degreed|docebo/, "Named platform experience"]
+];
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wordRe = s => new RegExp("(?<![a-z0-9])" + esc(s) + "(?![a-z0-9])");
+function norm(s){ return s.toLowerCase().replace(/&/g," and ").replace(/\//g," ").replace(/[–—]/g,"-").replace(/[^a-z0-9+#.\- ]/g," "); }
+function stem(w){ for (const suf of ["ing","ment","ions","ion","ies","ed","es","s"]) if (w.endsWith(suf) && w.length - suf.length >= 4) return w.slice(0, -suf.length); return w; }
+const trimPunct = w => w.replace(/^[.\-]+|[.\-]+$/g, "");
+function toks(s){ return norm(s).split(/\s+/).map(trimPunct).filter(Boolean).map(stem); }
+function hasPhrase(cvN, cvStems, phrase){
+  phrase = norm(phrase).trim();
+  const cands = SYN_LOOKUP[phrase] || new Set([phrase]);
+  for (let c of cands){
+    c = norm(c).trim();
+    if (wordRe(c).test(cvN)) return true;
+    const cs = c.split(/\s+/).map(stem).join(" ");
+    if (cs && cvStems.includes(cs)) return true;
+  }
+  return false;
+}
+function cleanJd(jd, companyWords){
+  const out = []; let skip = false;
+  for (const ln of jd.split("\n")){
+    const l = ln.trim().toLowerCase();
+    if (/^(about|welcome to|who we are|why join|our (story|mission|culture))/.test(l)) { skip = true; continue; }
+    if (/^(job (purpose|description|summary)|responsibilit|requirement|qualification|key skills|skills|what you|role|competenc|relevant work|education)/.test(l)) skip = false;
+    if (!skip) out.push(ln);
+  }
+  let txt = out.length ? out.join("\n") : jd;
+  for (const w of companyWords) if (w.trim()) txt = txt.replace(new RegExp(esc(w.trim()), "gi"), " ");
+  return txt;
+}
+function jdTerms(jd){
+  const t = toks(jd), n = t.length, freq = new Map();
+  for (let i = 0; i < n; i++) for (let L = 1; L <= 3; L++){
+    if (i + L > n) continue;
+    const g = t.slice(i, i + L), a = g[0], z = g[L-1];
+    if ([a, z].some(w => STOP.has(w) || w.length < 2) || g.some(w => /^\d+$/.test(w))) continue;
+    if (L === 1 && (STOP.has(a) || a.length < 3)) continue;
+    const key = g.join(" "); freq.set(key, (freq.get(key) || 0) + 1);
+  }
+  const jdN = norm(jd), forced = new Set();
+  for (const k of Object.keys(SYN)) for (const g of SYN_LOOKUP[k]) if (wordRe(norm(g).trim()).test(jdN)) { forced.add(k); break; }
+  const scored = new Map();
+  for (const [g, c] of freq){
+    const words = g.split(" ");
+    if (words.length === 1 && c < 3) continue;
+    if (words.length > 1 && c < 2) continue;
+    if (words.length === 1 && GENERIC.has(g)) continue;
+    scored.set(g, c * (1 + 0.5 * (words.length - 1)));
+  }
+  const keep = [];
+  for (const [g, s] of [...scored].sort((x, y) => y[1] - x[1])){
+    if ([...scored.keys()].some(o => o !== g && o.includes(g) && freq.get(o) >= freq.get(g))) continue;
+    keep.push([g, s]);
+  }
+  for (const tl of TOOLS) if (wordRe(tl).test(jdN)) forced.add(tl);
+  const forcedVars = new Set();
+  for (const k of forced) if (SYN_LOOKUP[k]) SYN_LOOKUP[k].forEach(x => forcedVars.add(norm(x).split(/\s+/).map(stem).join(" ")));
+  const top = keep.map(x => x[0]).filter(g => !forcedVars.has(g)).slice(0, 30);
+  return { top, forced: [...forced].sort() };
+}
+function jdYears(jd){
+  const s = norm(jd), rng = [], plus = [];
+  for (const m of s.matchAll(/(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*\+?\s*(?:years|yrs)/g)) if (+m[2] >= +m[1]) rng.push([+m[1], +m[2]]);
+  for (const m of s.matchAll(/(\d{1,2})\s*\+\s*(?:years|yrs)/g)) plus.push(+m[1]);
+  for (const m of s.matchAll(/(?:minimum|at least|min\.?)\s*(?:of\s*)?(\d{1,2})\s*(?:years|yrs)/g)) plus.push(+m[1]);
+  return { rng, plus };
+}
+function eduReqs(jd){
+  const s = norm(jd), out = [];
+  if (/\bmba\b|\bpgdm\b|\bpgp\b|master of business/.test(s)){
+    const soft = /(mba|pgdm|pgp)\b[^.]{0,40}(preferred|a plus|desirable|good to have|nice to have|advantage)|(preferred|desirable|advantage)[^.]{0,25}\b(mba|pgdm|pgp)\b/.test(s);
+    out.push(soft ? "MBA (preferred)" : "MBA / PGDM");
+  }
+  if (/post\s*graduate|postgraduate|master'?s|\bpg\b/.test(s)) out.push("Post graduate");
+  if (/\bphd\b|doctorate/.test(s)) out.push("PhD");
+  if (/\bcertif/.test(s)){
+    const found = new Set([...s.matchAll(/\b(shrm|cipd|hrci|phr|sphr|cpld|ptd|catd|six sigma|pmp|prince2|cmmi|kirkpatrick|ccp|ata|cpta)\b/g)].map(m => m[1]));
+    found.forEach(c => out.push("Certification: " + c.toUpperCase()));
+  }
+  return out;
+}
+function cvYears(text){
+  const now = new Date(), nowM = now.getFullYear() * 12 + now.getMonth() + 1, spans = [];
+  const re = /(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?((?:19|20)\d\d)\s*[–—-]+\s*(?:(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?((?:19|20)\d\d)|(present|current|till date|now))/gi;
+  for (const m of text.matchAll(re)){
+    const [, m1, y1, m2, y2, pres] = m;
+    const s = +y1 * 12 + (m1 ? MONTHS[m1.toLowerCase().slice(0,3)] : 1);
+    const e = pres ? nowM : +y2 * 12 + (m2 ? MONTHS[m2.toLowerCase().slice(0,3)] : 12);
+    if (e >= s && e - s <= 480) spans.push([s, e]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of spans){ if (merged.length && s <= merged[merged.length-1][1]) merged[merged.length-1][1] = Math.max(merged[merged.length-1][1], e); else merged.push([s, e]); }
+  return Math.round(merged.reduce((a, [s, e]) => a + (e - s), 0) / 12 * 10) / 10;
+}
+function cvEdu(text){
+  const t = norm(text), ed = new Set();
+  if (/\bmba\b|\bpgdm\b|\bpgp\b|master of business/.test(t)) ed.add("mba");
+  if (/master|\bm\.?sc\b|\bm\.?a\b|\bm\.?tech\b|\bm\.?com\b|\bpgdm\b|\bmba\b|post ?graduate|\bpgd/.test(t)) ed.add("pg");
+  if (/\bphd\b|doctorate/.test(t)) ed.add("phd");
+  return ed;
+}
+function jdTitle(jd){
+  const ls = jd.split("\n").map(x => x.trim()).filter(Boolean);
+  for (let i = 0; i < ls.length - 1; i++) if (/^(job title|title|role|position)\s*:?$/i.test(ls[i])) return ls[i+1];
+  for (const l of ls) if (l.length < 120 && !/^(http|about|we )/i.test(l)) return l.replace(/^(job title|title|role|position)\s*[:\-]?\s*/i, "");
+  return "";
+}
+
+/* ------------------------------------------------------------------ format checks (browser version) */
+async function formatChecks(cv, docxBuf){
+  const ok = [], issues = [], low = cv.toLowerCase();
+  if (docxBuf && window.JSZip){
+    try {
+      const z = await JSZip.loadAsync(docxBuf);
+      const doc = await z.file("word/document.xml").async("string");
+      const tbl = (doc.match(/<w:tbl>/g) || []).length;
+      (tbl ? issues : ok).push(tbl ? `${tbl} table(s) found: many ATS parsers scramble tables.` : "No tables");
+      const media = Object.keys(z.files).some(n => n.startsWith("word/media/"));
+      (media ? issues : ok).push(media ? "Embedded images found: ATS ignores image text." : "No images");
+      let hdr = false;
+      for (const n of Object.keys(z.files)) if (/^word\/(header|footer)\d*\.xml$/.test(n)){ const x = await z.file(n).async("string"); if (/<w:t[ >][^<]*[^<\s][^<]*<\/w:t>/.test(x)) hdr = true; }
+      (hdr ? issues : ok).push(hdr ? "Text in page header or footer: some ATS skip it, so keep contact details in the body." : "Header and footer empty");
+      const fonts = new Set([...doc.matchAll(/w:ascii="([^"]+)"/g)].map(m => m[1]));
+      const std = new Set(["Calibri","Arial","Times New Roman","Cambria","Georgia","Garamond","Verdana","Tahoma","Helvetica"]);
+      const odd = [...fonts].filter(f => !std.has(f));
+      if (odd.length) issues.push("Unusual fonts: " + odd.join(", ")); else if (fonts.size) ok.push("Standard font(s): " + [...fonts].join(", "));
+    } catch (e) { /* not a readable docx; skip structural checks */ }
+  }
+  [["Professional Summary", /professional summary|summary|profile/], ["Core Competencies / Skills", /core competenc|skills/], ["Professional Experience", /professional experience|work experience|experience/], ["Education", /education/]]
+    .forEach(([n, re]) => (re.test(low) ? ok : issues).push(`Section ${re.test(low) ? "present" : "MISSING"}: ${n}`));
+  (/[\w.+-]+@[\w-]+\.[\w.]+/.test(cv) ? ok : issues).push(/[\w.+-]+@[\w-]+\.[\w.]+/.test(cv) ? "Email found" : "Email not found");
+  (/\+?\d[\d\s-]{8,}/.test(cv) ? ok : issues).push(/\+?\d[\d\s-]{8,}/.test(cv) ? "Phone found" : "Phone not found");
+  const dated = /(19|20)\d\d\s*[–-]\s*((19|20)\d\d|present)/i.test(cv);
+  (dated ? ok : issues).push(dated ? "Date ranges parseable" : "Date ranges not parseable (use 'Mon YYYY – Mon YYYY')");
+  const words = cv.split(/\s+/).filter(Boolean).length;
+  (words <= 1250 ? ok : issues).push(`Length: about ${words} words` + (words <= 1250 ? "" : ", likely over 2 pages"));
+  return { ok, issues };
+}
+
+/* ------------------------------------------------------------------ main check */
+async function runCheck(cv, jdRaw, opts, docxBuf){
+  const jd = cleanJd(jdRaw, (opts.company || "").split(","));
+  const cvN = norm(cv), cvStems = toks(cv).join(" ");
+  const { top, forced } = jdTerms(jd);
+  const surf = {};
+  for (const w of norm(jd).split(/\s+/)) { const k = stem(trimPunct(w)); if (!(k in surf)) surf[k] = trimPunct(w); }
+  const terms = top.map(t => t.split(" ").map(x => surf[x] || x).join(" "));
+  const all = [...new Set([...forced, ...terms])], hit = [], miss = [];
+  for (const t of all) (hasPhrase(cvN, cvStems, t) ? hit : miss).push(t);
+  const kwPct = 100 * hit.length / Math.max(1, all.length);
+
+  const title = jdTitle(jdRaw);
+  const tw = toks(title).filter(w => !STOP.has(w) || w === "head").filter(w => !["head","senior","manager","director","avp","and","of"].includes(w));
+  const first = toks(cv.split("\n").slice(0, 12).join(" ").toLowerCase()).join(" ");
+  const tHits = tw.filter(w => first.split(" ").includes(w));
+  const titlePct = 100 * tHits.length / Math.max(1, tw.length);
+
+  const years = opts.years != null && !isNaN(opts.years) ? opts.years : cvYears(cv);
+  const ko = [], warn = [], flags = [], edu = cvEdu(cv), jl = norm(jd);
+  const { rng, plus } = jdYears(jd);
+  for (const [lo, hi] of rng){
+    if (years > hi + 4) warn.push(`Experience: JD asks ${lo}-${hi} yrs; your CV shows about ${years}. You may be seen as over-qualified.`);
+    else if (years < lo) ko.push(`Experience: JD asks ${lo}-${hi} yrs; your CV shows about ${years}.`);
+  }
+  for (const p of plus) if (years < p) ko.push(`Experience: JD asks ${p}+ yrs; your CV shows about ${years}.`);
+  for (const e of eduReqs(jd)){
+    if (e === "MBA (preferred)"){ if (!edu.has("mba")) warn.push("Education: JD prefers an MBA/PGDM and your CV doesn't show one. It helps but is not a hard requirement."); }
+    else if (e.startsWith("MBA")){ if (!edu.has("mba")) ko.push("Education: JD asks for an MBA/PGDM and your CV doesn't show one. A strict ATS filter may reject it."); }
+    else if (e === "Post graduate"){ if (!edu.has("pg")) ko.push("Education: JD asks for a post graduate degree and your CV doesn't show one."); }
+    else if (e === "PhD"){ if (!edu.has("phd")) ko.push("Education: JD asks for a PhD and your CV doesn't show one."); }
+    else if (e.startsWith("Certification")){ const c = e.split(": ")[1]; if (!wordRe(c.toLowerCase()).test(cv.toLowerCase())) warn.push(`${e} is requested and isn't on your CV. Add it only if you hold it.`); }
+  }
+  for (const [kw, lab] of Object.entries(INDUSTRY_WORDS)){
+    if (wordRe(kw).test(jl) && !(INDUSTRY_SYN[lab] || [lab.toLowerCase()]).some(k => cv.toLowerCase().includes(k))) warn.push(`Industry: JD mentions ${lab}; your CV doesn't evidence it.`);
+  }
+  for (const [re, lab] of SCOPE_FLAGS) if (re.test(jl)) flags.push(lab);
+  let locNote = "";
+  if (opts.location) locNote = cvN.includes(opts.location.toLowerCase()) ? `Your CV mentions ${opts.location}.` : `'${opts.location}' is not on your CV. Add "open to relocation to ${opts.location}" to your location line.`;
+
+  const { ok, issues } = await formatChecks(cv, docxBuf);
+  const warnU = [...new Set(warn)];
+  let score = 0.55 * kwPct + 0.15 * titlePct + 0.15 * (ko.length === 0 ? 100 : ko.length === 1 ? 40 : 0) + 0.15 * (100 - Math.min(100, 20 * issues.length));
+  score -= Math.min(15, 4 * new Set(warnU.map(w => w.split(":")[0])).size);
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  let verdict;
+  if (ko.length) verdict = ["SKIP OR REFER", "bad", "A hard filter probably fails. A referral is the only realistic route."];
+  else if (score >= 75) verdict = ["SEND", "good", "Strong match."];
+  else if (score >= 60) verdict = ["FIX FIRST", "warn", "Close. Add the missing terms you can honestly claim, then re-run."];
+  else verdict = ["LONG SHOT", "bad", "Likely ranked low. Apply through a referral or recruiter if you can."];
+  return { title, score, verdict, kwPct, hit, miss, all, titlePct, tHits, ko, warn: warnU, flags, locNote, ok, issues, years };
+}
+
+/* ------------------------------------------------------------------ UI */
+const $ = id => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.textContent = html; return e; };
+function list(items, cls){ const ul = el("ul", "list"); items.forEach(t => ul.appendChild(el("li", cls, t))); return ul; }
+function card(title, ...kids){ const c = el("section", "card"); c.appendChild(el("h2", null, title)); kids.forEach(k => c.appendChild(k)); return c; }
+function chips(arr, cls){ const d = el("div", "chips"); arr.forEach(t => d.appendChild(el("span", "chip " + cls, t))); return d; }
+let lastReport = "";
+function render(r){
+  const out = $("result"); out.replaceChildren();
+  const v = el("div", "verdict");
+  const s = el("div", "score"); s.append(String(r.score)); s.appendChild(el("small", null, " / 100"));
+  const right = el("div"); const pill = el("span", "pill " + r.verdict[1], r.verdict[0]);
+  right.append(pill, el("p", null, (r.title ? r.title + ". " : "") + r.verdict[2])); v.append(s, right); out.appendChild(v);
+  const m = el("div", "metrics"); const metric = (val, k) => { const d = el("div", "metric"); d.append(el("div", "v", val), el("div", "k", k)); m.appendChild(d); };
+  metric(`${r.hit.length}/${r.all.length}`, "Keywords matched"); metric(Math.round(r.titlePct) + "%", "Title words in your headline");
+  metric(String(r.ko.length), "Knock-out risks"); metric(String(r.issues.length), "Format issues"); out.appendChild(m);
+  if (r.ko.length) out.appendChild(card("Likely knock-outs", list(r.ko, "bad")));
+  if (r.warn.length || r.locNote) out.appendChild(card("Warnings", list([...r.warn, ...(r.locNote ? [r.locNote] : [])], "warn")));
+  if (r.flags.length){ const p = el("p", "hint", "The JD asks for these. Check your CV evidences each one honestly."); out.appendChild(card("Stretch asks", p, list(r.flags, "info"))); }
+  const two = el("div", "two");
+  const mp = el("p", "hint", "Add a keyword only if it is true for you."); two.appendChild(card("Missing keywords", mp, r.miss.length ? chips(r.miss, "miss") : el("p", "hint", "None.")));
+  two.appendChild(card("Matched keywords", r.hit.length ? chips(r.hit, "hit") : el("p", "hint", "None."))); out.appendChild(two);
+  out.appendChild(card("Format and parsing", list([...r.ok.map(x => x), ...[]], "ok"), ...(r.issues.length ? [list(r.issues, "bad")] : [])));
+  const cp = el("button", null, "Copy report"); cp.type = "button";
+  lastReport = `ATS pre-send check\nRole: ${r.title}\nVerdict: ${r.verdict[0]} (${r.score}/100)\nKeywords: ${r.hit.length}/${r.all.length}\n` +
+    (r.ko.length ? "\nKnock-outs:\n- " + r.ko.join("\n- ") : "") + (r.warn.length ? "\nWarnings:\n- " + r.warn.join("\n- ") : "") +
+    (r.miss.length ? "\nMissing keywords: " + r.miss.join(", ") : "") + (r.issues.length ? "\nFormat issues:\n- " + r.issues.join("\n- ") : "");
+  cp.onclick = async () => { try { await navigator.clipboard.writeText(lastReport); cp.textContent = "Copied"; } catch (e) { const t = $("cv"); cp.textContent = "Copy not allowed here"; } setTimeout(() => cp.textContent = "Copy report", 1800); };
+  out.appendChild(cp);
+}
+let docxBuf = null;
+async function go(){
+  const cv = $("cv").value, jd = $("jd").value;
+  if (cv.trim().length < 80 || jd.trim().length < 80){ $("status").textContent = "Add both a CV and a job description first."; return; }
+  $("status").textContent = "Checking…";
+  const y = parseFloat($("years").value);
+  const r = await runCheck(cv, jd, { company: $("company").value, location: $("loc").value.trim(), years: isNaN(y) ? null : y }, docxBuf);
+  render(r); $("status").textContent = "";
+}
+async function readFile(f){
+  $("status").textContent = "Reading " + f.name + "…"; docxBuf = null;
+  try {
+    const name = f.name.toLowerCase(), buf = await f.arrayBuffer();
+    let text = "";
+    if (name.endsWith(".docx")){
+      if (!window.mammoth) throw new Error("The .docx reader did not load. Paste your CV text instead.");
+      docxBuf = buf; text = (await mammoth.extractRawText({ arrayBuffer: buf })).value;
+    } else if (name.endsWith(".pdf")){
+      if (!window.pdfjsLib) throw new Error("The PDF reader did not load. Paste your CV text instead.");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise, pages = [];
+      for (let i = 1; i <= pdf.numPages; i++){ const c = await (await pdf.getPage(i)).getTextContent(); pages.push(c.items.map(x => x.str + (x.hasEOL ? "\n" : " ")).join("")); }
+      text = pages.join("\n");
+    } else text = new TextDecoder().decode(buf);
+    $("cv").value = text.trim(); $("cvSample").hidden = true; $("status").textContent = "Loaded " + f.name + ".";
+    go();
+  } catch (e) { $("status").textContent = "Could not read that file. " + (e && e.message ? e.message : ""); }
+}
+$("cvFile").addEventListener("change", e => { if (e.target.files[0]) readFile(e.target.files[0]); });
+$("runBtn").addEventListener("click", go);
+$("clearBtn").addEventListener("click", () => { $("cv").value = ""; $("jd").value = ""; docxBuf = null; $("cvSample").hidden = true; $("jdSample").hidden = true; $("result").replaceChildren(); $("status").textContent = ""; });
+$("cv").addEventListener("input", () => { $("cvSample").hidden = true; docxBuf = docxBuf; });
+$("jd").addEventListener("input", () => { $("jdSample").hidden = true; });
+
+/* Example data: a made-up CV and job post so the page opens showing what it does. */
+$("cv").value = `Sample Candidate
+Pune | sample.candidate@example.com | +91-90000-00000
+
+PROFESSIONAL SUMMARY
+Learning and development manager with 12+ years of experience in training programs, leadership development and digital learning. Ran onboarding and manager programs for 2,000+ employees, administered an LMS, and reported completion and effectiveness to senior leadership.
+
+CORE COMPETENCIES
+Training needs analysis, Leadership development, Onboarding, LMS administration, Vendor management, Learning analytics, Change management, Articulate Storyline
+
+PROFESSIONAL EXPERIENCE
+Manager - Learning & Development - Northwind Retail - Pune - Mar 2019 - Present
+- Built the annual training calendar and ran leadership and onboarding programs across 14 stores and 3 offices.
+- Administered the LMS, assigned role-based learning paths and built monthly completion dashboards.
+- Managed three external training vendors and a learning budget.
+
+Senior Executive - Training - Contoso Services - Mumbai - Jun 2012 - Feb 2019
+- Delivered induction and behavioural training; ran training needs analysis each year.
+
+EDUCATION & ADDITIONAL
+- Post Graduate Diploma in Human Resource Management
+- Bachelor of Commerce
+- Languages: English, Hindi
+- Location: Pune
+`;
+$("jd").value = `Job Title
+Head - Learning & Development
+
+Responsibilities
+Set the learning and development strategy. Run training needs analysis and leadership development programs. Own the LMS and digital learning platforms. Measure learning impact and return on investment. Manage vendors and the learning budget. Lead change management for new programs.
+
+Requirements
+12 - 16 years of experience. Post graduate in HR or MBA preferred. Experience in manufacturing is a plus. Stakeholder management with senior leaders.
+`;
+go();
+</script>
+</body>
+</html>
